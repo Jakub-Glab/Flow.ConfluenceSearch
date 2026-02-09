@@ -41,6 +41,22 @@ internal sealed class Searcher(
 
         if (string.IsNullOrWhiteSpace(query.Search))
             return CreateHints();
+        if (string.IsNullOrWhiteSpace(settings.ApiToken))
+            return
+            [
+                resultCreator.CreateHint(
+                    "Missing Confluence API token",
+                    "Set API Token in plugin settings"
+                ),
+            ];
+        if (RequiresCloudEmailConfiguration())
+            return
+            [
+                resultCreator.CreateHint(
+                    "Confluence Cloud requires email + API token",
+                    "Set Email (Confluence Cloud) in settings or use 'email:token' in API Token"
+                ),
+            ];
 
         var cql = await confluenceQueryBuilder.BuildTextCql(
             query.Search,
@@ -90,13 +106,33 @@ internal sealed class Searcher(
             timeoutCts.Token
         );
 
-        var data = await confluenceSearch
-            .SearchCqlAsync(cql, settings.MaxResults, linkedCts.Token)
-            .ConfigureAwait(false);
+        var maxResults = Math.Clamp(settings.MaxResults, 1, 100);
+        ContentSearchResponse data;
+        try
+        {
+            data = await confluenceSearch
+                .SearchCqlAsync(cql, maxResults, linkedCts.Token)
+                .ConfigureAwait(false);
+        }
+        catch
+        {
+            return
+            [
+                resultCreator.CreateHint(
+                    "Confluence API request failed",
+                    "Check Base URL and credentials; Confluence Cloud needs email + API token"
+                ),
+                resultCreator.CreateOpenInBrowserAction(
+                    "Open search in browser ...",
+                    originalQuery,
+                    searchTextInBrowser
+                ),
+            ];
+        }
 
         var results = new List<Result>();
 
-        foreach (var page in data.Results.Take(settings.MaxResults))
+        foreach (var page in data.Results.Take(maxResults))
         {
             var subtitle = page
                 .Excerpt.Replace("\r\n", " · ")
@@ -139,5 +175,22 @@ internal sealed class Searcher(
             );
 
         return results;
+    }
+
+    private bool RequiresCloudEmailConfiguration()
+    {
+        if (string.IsNullOrWhiteSpace(settings.BaseUrl))
+            return false;
+        if (!Uri.TryCreate(settings.BaseUrl, UriKind.Absolute, out var uri))
+            return false;
+        if (!uri.Host.EndsWith(".atlassian.net", StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        var hasCompositeToken =
+            !string.IsNullOrWhiteSpace(settings.ApiToken)
+            && settings.ApiToken.Contains(':', StringComparison.Ordinal);
+        var hasEmail = !string.IsNullOrWhiteSpace(settings.UserEmail);
+
+        return !hasCompositeToken && !hasEmail;
     }
 }

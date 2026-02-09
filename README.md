@@ -56,6 +56,7 @@ The plugin is configured through Flow Launcher's settings interface:
    | Setting | Description | Example |
    |---------|-------------|---------|
    | **Base URL** | Your Confluence instance URL | `https://yourcompany.atlassian.net` |
+   | **Email (Confluence Cloud)** | Atlassian account email (required for Confluence Cloud API token auth) | `name@company.com` |
    | **API Token** | Personal API token from Confluence | `ATATT3xFfGF0...` |
    | **Timeout** | Request timeout in seconds | `10` |
    | **Max Results** | Maximum number of results to display | `10` |
@@ -147,7 +148,9 @@ If you configure default spaces in the settings, searches will automatically be 
 
 ### Authentication Errors
 - Regenerate your API token in Atlassian Account Settings.
-- Ensure you're using your email address as the username (for Atlassian Cloud).
+- For Confluence Cloud, use **Email + API Token** authentication:
+  - Preferred: set `Email (Confluence Cloud)` and `API Token` in plugin settings.
+  - Backward-compatible: put `email@example.com:api_token` in the `API Token` field.
 - Check that your account has appropriate permissions.
 
 ## Development
@@ -163,6 +166,16 @@ dotnet build --configuration Release
 ### Running Tests
 ```bash
 dotnet test
+```
+
+Live Confluence integration test (optional, disabled by default):
+
+```powershell
+$env:RUN_CONFLUENCE_INTEGRATION_TESTS="1"
+$env:CONFLUENCE_BASE_URL="https://yourcompany.atlassian.net"
+$env:CONFLUENCE_EMAIL="name@company.com"
+$env:CONFLUENCE_API_TOKEN="your_api_token"
+dotnet test --filter "FullyQualifiedName~ConfluenceSearchClientIntegrationTests"
 ```
 
 ## Contributing
